@@ -1,0 +1,8 @@
+# Runtime
+fastapi
+pydantic
+uvicorn
+
+# Test
+httpx2
+pytest
