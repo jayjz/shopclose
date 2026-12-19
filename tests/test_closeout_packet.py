@@ -1,0 +1,88 @@
+import pytest
+from fastapi.testclient import TestClient
+
+from app.main import app
+
+
+client = TestClient(app)
+
+
+def packet(notes, invoice):
+    response = client.post("/review-packet", json={
+        "job_id": "synthetic", "technician_notes": notes, "invoice_items": invoice,
+    })
+    assert response.status_code == 200
+    data = response.json()
+    assert data["requires_human_approval"] is True
+    for entry in data["questions"]:
+        assert entry["question"].endswith("?")
+        assert entry["question"].count("?") == 1
+        for key, lines in (("technician_notes", notes.splitlines()), ("invoice_items", invoice)):
+            for ref in entry[key]:
+                assert lines[ref["line"] - 1] == ref["text"]
+    return data
+
+
+@pytest.mark.parametrize("prefix", ["VOID: ", "Quote only: ", "[CANCELLED] "])
+def test_inactive_line_alone_does_not_cover_work(prefix):
+    line = prefix + "Capacitor replacement"
+    data = packet("Diagnostic.\n\nReplaced failed capacitor.", ["Labor", line])
+    [q] = data["questions"]
+    assert data["status"] == "review_needed"
+    assert q["code"] == "reconcile_completed_work"
+    assert q["technician_notes"] == [{"line": 3, "text": "Replaced failed capacitor."}]
+    assert q["invoice_items"] == [{"line": 2, "text": line}]
+    assert f"Draft line 2: {line}" in data["copy_text"]
+
+
+def test_active_corrected_row_can_cover_work():
+    data = packet("Did not install capacitor at first.\nReplaced capacitor later.",
+                  ["Quote only: capacitor replacement", "Capacitor replacement"])
+    assert data["status"] == "no_rule_flags"
+    assert data["questions"] == []
+    assert "does not certify" in data["copy_text"]
+
+
+def test_diagnostic_in_note_does_not_support_replacement_charge():
+    [q] = packet("Tested the contactor. Replaced the capacitor.",
+                 ["Contactor replacement", "Capacitor replacement"])["questions"]
+    assert (q["item"], q["code"]) == ("contactor", "confirm_billed_work")
+    assert q["invoice_items"][0]["line"] == 1
+
+
+def test_diagnostic_on_draft_does_not_cover_explicit_replacement():
+    [q] = packet("Installed a capacitor.", ["Capacitor diagnostic"])["questions"]
+    assert q["code"] == "reconcile_completed_work"
+
+
+def test_diagnostic_only_is_not_treated_as_replacement():
+    assert packet("Tested capacitor, readings normal.", ["Capacitor diagnostic"])["questions"] == []
+
+
+def test_retraction_is_a_question_not_a_billing_decision():
+    [q] = packet("Replaced capacitor.\n\nCorrection: capacitor was not replaced.",
+                 ["Capacitor replacement"])["questions"]
+    assert q["code"] == "clarify_correction"
+    assert [ref["line"] for ref in q["technician_notes"]] == [1, 3]
+
+
+def test_quantity_reconciliation_preserves_original_position_after_filtering():
+    [q] = packet("Added 3 lb R-410A.", ["VOID: R410A 3 lb", "R410A 0.5 lb"])["questions"]
+    assert q["code"] == "reconcile_quantity"
+    assert q["invoice_items"] == [{"line": 2, "text": "R410A 0.5 lb"}]
+    assert "3 lb" in q["question"] and "0.5 lb" in q["question"]
+
+
+def test_no_evidence_is_not_invented():
+    [q] = packet("No service note available.", ["Capacitor replacement"])["questions"]
+    assert q["technician_notes"] == []
+    assert q["invoice_items"][0]["line"] == 1
+
+
+def test_original_route_still_uses_original_contract():
+    result = client.post("/review", json={
+        "job_id": "synthetic", "technician_notes": "Replaced capacitor.",
+        "invoice_items": ["VOID: capacitor replacement"],
+    }).json()
+    assert result["status"] == "no_rule_flags"
+    assert "questions" not in result
