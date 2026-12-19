@@ -3,7 +3,7 @@
 import re
 from collections import Counter
 
-from app.closeout_evidence import linked_draft_hint, material_anchor
+from app.closeout_evidence import linked_draft_hint, matched_count_evidence, material_anchor
 from app.gatekeeper import Job, TERMS, _completed_clauses, _keyword_present, review_job
 from app.refrigerant import _explicit_pair
 
@@ -192,6 +192,7 @@ def closeout_packet(job: Job) -> dict:
     anchors = {n: material_anchor(invoice[n - 1]) for n in unassessed}
     anchor_count = Counter(anchors.values())
     unresolved = []
+    matched_notes = {}
     for n in unassessed:
         anchor = anchors[n]
         # Shared descriptions cannot establish which draft row the note means.
@@ -200,7 +201,11 @@ def closeout_packet(job: Job) -> dict:
             code, question, note_numbers = hint
             add(code, "out_of_scope", question.format(line=n), note_numbers, [n])
         else:
-            unresolved.append(n)
+            evidence = matched_count_evidence(invoice[n - 1], notes) if anchor_count[anchor] == 1 else None
+            if evidence is None:
+                unresolved.append(n)
+            else:
+                matched_notes[n] = evidence
     cited = {r["line"] for question in questions for r in question["invoice_items"]}
     coverage = [
         {
@@ -209,10 +214,12 @@ def closeout_packet(job: Job) -> dict:
                 "compound_unassessed" if n in compound
                 else "inactive" if not active[n - 1]
                 else "outside_material_rules" if _SERVICE_ONLY.search(line)
+                else "literal_count_matches" if n in matched_notes
                 else "unassessed" if n in unassessed or not line.strip()
                 else "question_open" if n in cited
                 else "checked_by_limited_rules"
             ),
+            **({"technician_note": source(notes, matched_notes[n])} if n in matched_notes else {}),
         }
         for n, line in enumerate(invoice, 1)
     ]
@@ -232,6 +239,9 @@ def closeout_packet(job: Job) -> dict:
             message.append(f"  Job note {ref['line']}: {ref['text']}")
         for ref in entry["invoice_items"]:
             message.append(f"  Draft line {ref['line']}: {ref['text']}")
+    for n, note_line in matched_notes.items():
+        message.append(f"Draft line {n}: description and count match job note {note_line}; office signoff still required.")
+        message.append(f"  Job note {note_line}: {notes[note_line - 1]}")
     if not questions:
         message.append("No rule flags. This does not certify the invoice.")
     return {

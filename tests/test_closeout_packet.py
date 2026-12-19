@@ -234,3 +234,42 @@ def test_two_possible_reasons_abstain_rather_than_guess_which_applies():
 def test_common_noun_cannot_link_a_different_item():
     [q] = packet("The pressure switch was quoted.", ["Float switch — $75"])["questions"]
     assert q["code"] == "review_unassessed_material"
+
+
+def test_literal_count_match_cites_exact_note_and_keeps_signoff():
+    data = packet("Arrived 8 AM.\nInstalled 2 zone dampers.", ["Zone dampers — qty 2 — $60"])
+    assert data["questions"] == []
+    assert data["invoice_coverage"][0]["assessment"] == "literal_count_matches"
+    assert data["invoice_coverage"][0]["technician_note"] == {
+        "line": 2, "text": "Installed 2 zone dampers.",
+    }
+    assert "office signoff still required" in data["copy_text"]
+
+
+@pytest.mark.parametrize("note", [
+    "Installed 1 zone dampers.",
+    "Quoted 2 zone dampers.",
+    "Never installed 2 zone dampers.",
+    "Previously installed 2 zone dampers.",
+    "Installed 2 zone dampers for Unit C.",
+    "Installed 2 zone dampers.\nCorrection: zone dampers were not installed.",
+    "Installed 2 original zone dampers.",
+    "Installed 2 zone dampers with duct shields.",
+])
+def test_nonliteral_or_contested_count_is_not_cleared(note):
+    data = packet(note, ["Zone dampers — qty 2 — $60"])
+    assert data["questions"]
+    assert data["invoice_coverage"][0]["assessment"] == "unassessed"
+    assert "technician_note" not in data["invoice_coverage"][0]
+
+
+def test_duplicate_literal_drafts_are_not_one_match():
+    data = packet("Installed 2 zone dampers.", ["Zone dampers — qty 2", "Zone dampers — qty 2"])
+    assert data["questions"]
+    assert all(row["assessment"] == "unassessed" for row in data["invoice_coverage"])
+
+
+def test_literal_count_cannot_override_job_level_warranty_scope():
+    data = packet("Warranty callback; no charge.\nInstalled 2 zone dampers.", ["Zone dampers — qty 2 — $60"])
+    assert data["questions"]
+    assert data["invoice_coverage"][0]["assessment"] == "unassessed"
