@@ -150,3 +150,25 @@ def test_void_unknown_parts_are_visible_but_not_presented_as_active():
     data = packet("Did not change blower motor.", ["VOID: Blower motor"])
     assert data["questions"] == []
     assert data["invoice_coverage"][0]["assessment"] == "inactive"
+
+
+def test_quantity_labeled_part_with_warranty_cue_needs_office_review():
+    [q] = packet("Returned for capacitor under prior warranty.", ["45/5 capacitor — qty 1 — $240"])["questions"]
+    assert q["code"] == "verify_coverage"
+    assert [ref["line"] for ref in q["technician_notes"]] == [1]
+
+
+def test_warranty_with_explicit_zero_charge_and_performed_work_not_a_paid_exception():
+    data = packet("Replaced capacitor under warranty.", ["Capacitor replacement — qty 1 — $0.00"])
+    assert data["questions"] == []
+
+
+def test_quantity_labeled_known_part_does_not_prove_performed_work():
+    [q] = packet("Inspected contactor. Working normally.", ["24V contactor — qty 1"])["questions"]
+    assert q["code"] == "confirm_billed_work"
+
+
+def test_a_service_label_does_not_hide_an_unassessed_item():
+    data = packet("Diagnosed overheating.", ["Diagnostic fee — control board upgrade"])
+    assert data["invoice_coverage"][0]["assessment"] == "unassessed"
+    assert data["status"] == "review_needed"
