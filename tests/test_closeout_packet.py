@@ -172,3 +172,26 @@ def test_a_service_label_does_not_hide_an_unassessed_item():
     data = packet("Diagnosed overheating.", ["Diagnostic fee — control board upgrade"])
     assert data["invoice_coverage"][0]["assessment"] == "unassessed"
     assert data["status"] == "review_needed"
+
+
+@pytest.mark.parametrize("draft", [
+    "Capacitor replacement; low-ambient control kit",
+    "Capacitor replacement + control board",
+    "Capacitor replacement & control board",
+    "Capacitor — $0 warranty credit; capacitor — $250",
+    "VOID: Capacitor replacement\nCompressor — $250",
+    "VOID: Capacitor replacement\r\nCompressor — $250",
+])
+def test_combined_invoice_row_requires_one_office_question(draft):
+    data = packet("Replaced capacitor.", [draft])
+    assert data["status"] == "review_needed"
+    assert data["invoice_coverage"][0]["assessment"] == "compound_unassessed"
+    [question] = data["questions"]
+    assert question["code"] == "separate_compound_lines"
+    assert question["invoice_items"] == [{"line": 1, "text": draft}]
+
+
+def test_rating_and_quantity_punctuation_do_not_create_a_bundle():
+    data = packet("Replaced capacitor.", ["45/5 capacitor, 440 VAC — qty 1 — $30"])
+    assert data["questions"] == []
+    assert data["invoice_coverage"][0]["assessment"] == "checked_by_limited_rules"
