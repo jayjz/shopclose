@@ -125,3 +125,28 @@ def test_wrong_recovery_amount_requires_reconciliation():
 def test_recovery_does_not_clear_an_addition_charge():
     [q] = packet("Recovered 3 lb R410A.", ["R410A added 3 lb"])["questions"]
     assert q["code"] == "confirm_billed_work"
+
+
+def test_unassessed_material_is_visible_and_referred_to_the_office():
+    data = packet("Replaced capacitor. Inspected outdoor unit.",
+                  ["Capacitor replacement", "Compressor winding kit", "Diagnostic fee"])
+    assert data["status"] == "review_needed"
+    [q] = data["questions"]
+    assert q["code"] == "review_unassessed_material"
+    assert q["technician_notes"] == []
+    assert q["invoice_items"] == [{"line": 2, "text": "Compressor winding kit"}]
+    assert [r["assessment"] for r in data["invoice_coverage"]] == [
+        "checked_by_limited_rules", "unassessed", "outside_material_rules",
+    ]
+
+
+def test_invoice_audit_does_not_invent_work_from_unassessed_notes():
+    data = packet("Advised OEM control board replacement.", ["Diagnostic fee"])
+    assert data["questions"] == []
+    assert data["invoice_coverage"][0]["assessment"] == "outside_material_rules"
+
+
+def test_void_unknown_parts_are_visible_but_not_presented_as_active():
+    data = packet("Did not change blower motor.", ["VOID: Blower motor"])
+    assert data["questions"] == []
+    assert data["invoice_coverage"][0]["assessment"] == "inactive"
