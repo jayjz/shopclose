@@ -35,7 +35,10 @@ packet’s `copy_text` into your own review notes, or use the structured
 `questions` list. Each question contains the original note/draft line text
 and its one-based position. The packet separates machine-checked materials
 from items it cannot assess. The office gets a separate coverage question
-for unassessed draft lines; that does not imply a billing error. Labor and
+for unassessed draft lines; that does not imply a billing error. When a distinct
+part phrase and an explicit coverage or work-status cue occur in the same
+note clause, the packet can show that excerpt as a question. It does not
+clear the item or treat a guessed match as proof. Labor and
 service rows are visibly outside the material check, not approved. Nothing
 is sent or written back automatically.
 

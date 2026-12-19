@@ -195,3 +195,42 @@ def test_rating_and_quantity_punctuation_do_not_create_a_bundle():
     data = packet("Replaced capacitor.", ["45/5 capacitor, 440 VAC — qty 1 — $30"])
     assert data["questions"] == []
     assert data["invoice_coverage"][0]["assessment"] == "checked_by_limited_rules"
+
+
+def test_unknown_item_can_get_a_source_linked_office_question_without_clearance():
+    data = packet("Setup complete.\nOwner-supplied zone damper fitted.", ["Zone damper — qty 1 — $60"])
+    [q] = data["questions"]
+    assert q["code"] == "confirm_customer_supply"
+    assert q["technician_notes"] == [{"line": 2, "text": "Owner-supplied zone damper fitted."}]
+    assert q["invoice_items"][0]["line"] == 1
+    assert data["status"] == "review_needed"
+    assert data["invoice_coverage"][0]["assessment"] == "unassessed"
+
+
+def test_policy_in_adjacent_clause_is_not_borrowed():
+    [q] = packet("Warranty visit for the fan; installed zone damper separately.", ["Zone damper — $60"])["questions"]
+    assert q["code"] == "review_unassessed_material"
+    assert q["technician_notes"] == []
+
+
+def test_generic_quoted_work_question_links_source_and_exact_draft():
+    [q] = packet("Quoted an outdoor disconnect only.", ["Outdoor disconnect — qty 1 — $99"])["questions"]
+    assert q["code"] == "confirm_unperformed_work"
+    assert q["technician_notes"][0]["line"] == 1
+    assert q["invoice_items"][0]["line"] == 1
+
+
+def test_reused_descriptions_do_not_assign_uncertain_policy_to_two_lines():
+    [q] = packet("Quoted an outdoor disconnect only.", ["Outdoor disconnect — $99", "Outdoor disconnect — $90"])["questions"]
+    assert q["code"] == "review_unassessed_material"
+    assert [ref["line"] for ref in q["invoice_items"]] == [1, 2]
+
+
+def test_two_possible_reasons_abstain_rather_than_guess_which_applies():
+    [q] = packet("Quoted the zone damper.\nZone damper warranty requested.", ["Zone damper — $60"])["questions"]
+    assert q["code"] == "review_unassessed_material"
+
+
+def test_common_noun_cannot_link_a_different_item():
+    [q] = packet("The pressure switch was quoted.", ["Float switch — $75"])["questions"]
+    assert q["code"] == "review_unassessed_material"
