@@ -22,3 +22,7 @@ python -m pytest -q
 ```
 
 The tests exercise health, a possible omission, a clean invoice, and invalid request handling. CI runs the same tests on Linux with Python 3.12. To regenerate the hash-pinned lock after editing `requirements.in`, use `uv pip compile --python-version 3.12 --universal --generate-hashes requirements.in -o requirements.txt`, then install it in a clean environment and rerun the tests.
+
+## Offline closeout walkthrough
+
+After installing the locked development dependencies, run `python -m app.demo_closeout`. It prints four invented job reviews and their exact note and invoice excerpts, including a partial billing mismatch and a credit reversal that needs human review. The demo neither sends requests nor edits invoices or records. No flags does not mean the invoice is certified.
