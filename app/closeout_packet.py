@@ -3,6 +3,7 @@
 import re
 
 from app.gatekeeper import Job, TERMS, _completed_clauses, _keyword_present, review_job
+from app.refrigerant import _explicit_pair
 
 _INACTIVE = re.compile(
     r"^\s*(?:\[\s*)?(?:void(?:ed)?|cancel(?:led|ed)|quote(?:d)?(?:\s+only)?|estimate(?:\s+only)?)"
@@ -12,9 +13,33 @@ _INACTIVE = re.compile(
 _PART_WORK = re.compile(r"\b(?:replac(?:e|ed|ement)|install(?:ed|ation)?|swapped|fitted)\b", re.I)
 _DIAGNOSTIC = re.compile(r"\b(?:diagnostic|test(?:ed|ing)?|inspection|check(?:ed|ing)?)\b", re.I)
 _CORRECTION = re.compile(r"^\s*(?:correction|amendment|retraction|update)\s*:", re.I)
+_SCOPE = re.compile(r"\b(?:unit|system|equipment|rtu|ahu)\s*[-#:]?\s*([a-z]|[a-z]?\d+)(?!\w)", re.I)
+_CAP_CORRECTION = re.compile(r"\bcap\b", re.I)
+_RECOVERY = re.compile(r"\b(?:recover(?:y|ed|ing)?|reclaim(?:ed)?)\b", re.I)
+_ADDITION = re.compile(r"\b(?:recharg(?:e|ed|ing)|add(?:ed|ition)?|top(?:ped)? up|charge)\b", re.I)
 _UNCERTAIN_INVOICE = re.compile(
     r"\b(?:credit|refund|deposit|allowance|pending|not charged|no charge)\b", re.I
 )
+
+
+def _scopes(text):
+    return {match.lower() for match in _SCOPE.findall(text)}
+
+
+def _recovery_only(text):
+    return _RECOVERY.search(text) and not _ADDITION.search(text)
+
+
+def _recovered_pair(note):
+    """Match only a plainly recorded recovery, not an addition or a negation."""
+    clause = re.match(r"^\s*(?:tech\s*:\s*)?recovered\s+([^;]+)", note, re.I)
+    return _explicit_pair(clause[1].strip(" .")) if clause else None
+
+
+def _billed_recovery_pair(line):
+    # Only the exact known description is removed; all other text stays in
+    # scope for the existing conservative grade/quantity parser.
+    return _explicit_pair(re.sub(r"\brecovery service\b[,]?\s*", " ", line, flags=re.I))
 
 
 def closeout_packet(job: Job) -> dict:
@@ -22,9 +47,14 @@ def closeout_packet(job: Job) -> dict:
     invoice = list(job.invoice_items)
     active = [not _INACTIVE.search(line) for line in invoice]
     notes = job.technician_notes.splitlines()
-    flags = review_job(
-        job.model_copy(update={"invoice_items": [line if on else "" for line, on in zip(invoice, active)]})
-    )
+    # An explicit recovery service is not an added-material quantity row.
+    # Preserve its ordinal with a placeholder rather than reindexing later rows.
+    flags = review_job(job.model_copy(update={
+        "invoice_items": [
+            line if on and not (_keyword_present(line.lower(), TERMS["refrigerant"]) and _recovery_only(line)) else ""
+            for line, on in zip(invoice, active)
+        ],
+    }))
     questions = []
     corrections = set()
 
@@ -46,7 +76,10 @@ def closeout_packet(job: Job) -> dict:
         matching = [n for n, line in enumerate(invoice, 1) if _keyword_present(line.lower(), aliases)]
         excluded = [n for n in matching if not active[n - 1]]
         usable = [n for n in matching if active[n - 1]]
-        correction_rows = [n for n in mentioned if _CORRECTION.search(notes[n - 1])]
+        correction_rows = [
+            n for n, line in enumerate(notes, 1)
+            if _CORRECTION.search(line) and (n in mentioned or (item == "capacitor" and _CAP_CORRECTION.search(line)))
+        ]
         # A corrected explicit positive after diagnostic-only history is usable.
         # A correction after performed evidence is not resolved by guessing which
         # equipment or operation the correction was meant to supersede.
@@ -61,6 +94,37 @@ def closeout_packet(job: Job) -> dict:
             usable if item == "refrigerant"
             else [n for n in usable if _PART_WORK.search(invoice[n - 1]) and not _DIAGNOSTIC.search(invoice[n - 1])]
         )
+        if item == "refrigerant":
+            recovery_rows = [n for n in possible_work_rows if _recovery_only(invoice[n - 1])]
+            possible_work_rows = [n for n in possible_work_rows if n not in recovery_rows]
+            recovery_notes = [n for n in mentioned if _RECOVERY.search(notes[n - 1])]
+            source_pair = _recovered_pair(notes[recovery_notes[0] - 1]) if len(recovery_notes) == 1 else None
+            bill_pair = _billed_recovery_pair(invoice[recovery_rows[0] - 1]) if len(recovery_rows) == 1 else None
+            if recovery_rows and (source_pair is None or source_pair != bill_pair):
+                add("reconcile_recovery", item, "Which job note confirms the grade and quantity on the cited recovery service?",
+                    recovery_notes or mentioned, recovery_rows)
+            # Recovery only is never proof of a material-addition charge.
+
+        if item != "refrigerant" and performed and possible_work_rows:
+            all_scopes = set().union(*(_scopes(notes[n - 1]) for n in mentioned))
+            performed_scopes = set().union(*(_scopes(notes[n - 1]) for n in performed))
+            billed_scopes = [_scopes(invoice[n - 1]) for n in possible_work_rows]
+            scope_mismatch = [n for n, scopes in zip(possible_work_rows, billed_scopes)
+                              if scopes and not scopes <= performed_scopes]
+            unscoped_rows = [n for n, scopes in zip(possible_work_rows, billed_scopes)
+                             if not scopes and len(all_scopes) > 1]
+            if scope_mismatch or unscoped_rows:
+                add("confirm_equipment", item, f"Which equipment had the billed {item} work performed?",
+                    mentioned, sorted(set(scope_mismatch + unscoped_rows)))
+                continue
+            explicit_scopes = [next(iter(s)) for s in billed_scopes if len(s) == 1]
+            if len(possible_work_rows) > 1 and (
+                len(explicit_scopes) != len(possible_work_rows) or len(set(explicit_scopes)) != len(explicit_scopes)
+            ):
+                add("confirm_distinct_work", item, f"Which separate completed {item} work does each cited draft line cover?",
+                    performed, possible_work_rows)
+                continue
+
         if not performed:
             ambiguous_rows = [n for n in possible_work_rows if _UNCERTAIN_INVOICE.search(invoice[n - 1])]
             work_rows = [n for n in possible_work_rows if n not in ambiguous_rows]
