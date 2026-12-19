@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; img-src 'none'; font-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <title>ShopClose · Closeout workspace</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="desk.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#ticket-name">Skip to ticket</a>
+  <div class="desk">
+    <header class="mast">
+      <div class="brand"><svg viewBox="0 0 28 28" width="29" height="29" aria-hidden="true"><path d="M23 3a7 7 0 0 0-9 8L4 21a2.7 2.7 0 1 0 3.8 3.8l10-10a7 7 0 0 0 8-9l-4.4 4.4-3.5-.8-.8-3.4Z"/></svg>ShopClose</div>
+      <span class="product">Dispatch desk</span>
+      <nav class="pill" aria-label="Ticket view">
+        <button id="workspace" aria-pressed="true">Workspace</button>
+        <button id="sources" aria-pressed="false">Source notes</button>
+      </nav>
+      <span class="demo"><i></i>Synthetic · Read-only</span>
+    </header>
+    <main>
+      <aside aria-labelledby="queue-title">
+        <div class="queue-head">
+          <div class="queue-caption"><h2 id="queue-title">Closeout queue</h2><span id="count"></span></div>
+          <div id="filters" class="filters" role="group" aria-label="Filter tickets"></div>
+        </div>
+        <div id="queue" aria-label="Tickets"></div>
+      </aside>
+      <section class="paper-wrap" aria-labelledby="ticket-name">
+        <div id="dossier" class="paper"></div>
+      </section>
+    </main>
+  </div>
+  <noscript>Enable JavaScript to review these synthetic tickets.</noscript>
+</body>
+</html>
