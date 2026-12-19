@@ -11,6 +11,7 @@ _INACTIVE = re.compile(
     re.IGNORECASE,
 )
 _PART_WORK = re.compile(r"\b(?:replac(?:e|ed|ement)|install(?:ed|ation)?|swapped|fitted)\b", re.I)
+_COMPOUND_ROW = re.compile(r"(?<=\S)[ \t]*(?:[;\r\n]+|[ \t][+&][ \t])[ \t]*(?=\S)")
 _LINE_CHARGE = re.compile(r"\bqty\s*[:=]?\s*\d|\$\s*[1-9]", re.I)
 _WARRANTY_MENTION = re.compile(r"\b(?:warrant(?:y|ies)|callback|customer[- ]supplied|customer(?:'|’)s own)\b", re.I)
 _FREE_LINE = re.compile(r"\b(?:no charge|not charged|zero charge)\b|\$\s*0(?:\.0{1,2})?(?![\d.])", re.I)
@@ -54,7 +55,8 @@ def _billed_recovery_pair(line):
 def closeout_packet(job: Job) -> dict:
     """Return a human-review packet; never propose or approve an invoice edit."""
     invoice = list(job.invoice_items)
-    active = [not _INACTIVE.search(line) for line in invoice]
+    compound = {n for n, line in enumerate(invoice, 1) if _COMPOUND_ROW.search(line)}
+    active = [n not in compound and not _INACTIVE.search(line) for n, line in enumerate(invoice, 1)]
     notes = job.technician_notes.splitlines()
     # An explicit recovery service is not an added-material quantity row.
     # Preserve its ordinal with a placeholder rather than reindexing later rows.
@@ -83,7 +85,8 @@ def closeout_packet(job: Job) -> dict:
         mentioned = [n for n, line in enumerate(notes, 1) if _keyword_present(line.lower(), aliases)]
         performed = [n for n, line in enumerate(notes, 1) if _completed_clauses(line.lower(), item, aliases)]
         matching = [n for n, line in enumerate(invoice, 1) if _keyword_present(line.lower(), aliases)]
-        excluded = [n for n in matching if not active[n - 1]]
+        excluded = [n for n in matching if n not in compound and not active[n - 1]]
+        compound_matches = [n for n in matching if n in compound]
         usable = [n for n in matching if active[n - 1]]
         correction_rows = [
             n for n, line in enumerate(notes, 1)
@@ -154,7 +157,7 @@ def closeout_packet(job: Job) -> dict:
             if ambiguous_rows:
                 add("clarify_invoice_disposition", item, f"Are the cited {item} lines active charges or adjustments?",
                     mentioned, ambiguous_rows)
-        elif item in flags["possible_omissions"] or (
+        elif (item in flags["possible_omissions"] and not compound_matches) or (
             item != "refrigerant" and usable and all(
                 _DIAGNOSTIC.search(invoice[n - 1]) and not _PART_WORK.search(invoice[n - 1]) for n in usable
             )
@@ -189,7 +192,8 @@ def closeout_packet(job: Job) -> dict:
         {
             **source(invoice, n),
             "assessment": (
-                "inactive" if not active[n - 1]
+                "compound_unassessed" if n in compound
+                else "inactive" if not active[n - 1]
                 else "outside_material_rules" if _SERVICE_ONLY.search(line)
                 else "unassessed" if n in unassessed or not line.strip()
                 else "question_open" if n in cited
@@ -198,6 +202,10 @@ def closeout_packet(job: Job) -> dict:
         }
         for n, line in enumerate(invoice, 1)
     ]
+    if compound:
+        add("separate_compound_lines", "out_of_scope",
+            "Can the office separate the cited draft rows into individual charges and adjustments?",
+            invoice_lines=sorted(compound))
     if unassessed:
         add("review_unassessed_material", "out_of_scope",
             "Which cited draft lines can the office verify against the job record or shop pricebook?",
