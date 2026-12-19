@@ -86,3 +86,42 @@ def test_original_route_still_uses_original_contract():
     }).json()
     assert result["status"] == "no_rule_flags"
     assert "questions" not in result
+
+
+def test_scope_cannot_cross_equipment():
+    [q] = packet("Unit A: replaced capacitor.\nUnit B: tested capacitor only.",
+                 ["Unit B capacitor replacement"])["questions"]
+    assert q["code"] == "confirm_equipment"
+
+
+def test_duplicate_charge_requires_distinct_work_evidence():
+    [q] = packet("Replaced capacitor.", ["Capacitor replacement", "Capacitor replacement"])["questions"]
+    assert q["code"] == "confirm_distinct_work"
+    assert [ref["line"] for ref in q["invoice_items"]] == [1, 2]
+
+
+def test_two_distinct_equipment_jobs_are_not_duplicate():
+    data = packet("Unit A: replaced capacitor.\nUnit B: replaced capacitor.",
+                  ["Unit A capacitor replacement", "Unit B capacitor replacement"])
+    assert data["questions"] == []
+
+
+def test_contradictory_cap_shorthand_is_not_a_clear():
+    [q] = packet("Installed capacitor.\nCorrection: only tested the cap.",
+                 ["Capacitor replacement"])["questions"]
+    assert q["code"] == "clarify_correction"
+
+
+def test_explicit_recovery_service_not_confused_with_added_material():
+    data = packet("Recovered 3 lb R410A; did not add any.", ["R410A recovery service, 3 lb"])
+    assert data["questions"] == []
+
+
+def test_wrong_recovery_amount_requires_reconciliation():
+    [q] = packet("Recovered 3 lb R410A.", ["R410A recovery service, 2 lb"])["questions"]
+    assert q["code"] == "reconcile_recovery"
+
+
+def test_recovery_does_not_clear_an_addition_charge():
+    [q] = packet("Recovered 3 lb R410A.", ["R410A added 3 lb"])["questions"]
+    assert q["code"] == "confirm_billed_work"
