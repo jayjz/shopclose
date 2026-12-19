@@ -11,13 +11,17 @@ _INACTIVE = re.compile(
     re.IGNORECASE,
 )
 _PART_WORK = re.compile(r"\b(?:replac(?:e|ed|ement)|install(?:ed|ation)?|swapped|fitted)\b", re.I)
+_LINE_CHARGE = re.compile(r"\bqty\s*[:=]?\s*\d|\$\s*[1-9]", re.I)
+_WARRANTY_MENTION = re.compile(r"\b(?:warrant(?:y|ies)|callback|customer[- ]supplied|customer(?:'|’)s own)\b", re.I)
+_FREE_LINE = re.compile(r"\b(?:no charge|not charged|zero charge)\b|\$\s*0(?:\.0{1,2})?(?![\d.])", re.I)
 _DIAGNOSTIC = re.compile(r"\b(?:diagnostic|test(?:ed|ing)?|inspection|check(?:ed|ing)?)\b", re.I)
 _CORRECTION = re.compile(r"^\s*(?:correction|amendment|retraction|update)\s*:", re.I)
 _SCOPE = re.compile(r"\b(?:unit|system|equipment|rtu|ahu)\s*[-#:]?\s*([a-z]|[a-z]?\d+)(?!\w)", re.I)
 # These are review categories, not inferred proof of payment or completion.
 _SERVICE_ONLY = re.compile(
-    r"^\s*(?:diagnostic(?:\s+(?:fee|labor))?|labor|service call|after[- ]hours dispatch|seasonal tune[- ]up)"
-    r"(?=\s*(?:$|[—–-]))", re.I
+    r"\s*(?:diagnostic(?:\s+(?:fee|labor))?|labor|service call|after[- ]hours dispatch|seasonal tune[- ]up)"
+    r"\s*(?:(?:[—–]|\s+-\s+)\s*(?:qty\s*\d+|\d+(?:\.\d+)?\s*hr|\$\s*\d+(?:\.\d{2})?)\s*)*\.?\s*$",
+    re.I,
 )
 _CAP_CORRECTION = re.compile(r"\bcap\b", re.I)
 _RECOVERY = re.compile(r"\b(?:recover(?:y|ed|ing)?|reclaim(?:ed)?)\b", re.I)
@@ -97,7 +101,8 @@ def closeout_packet(job: Job) -> dict:
 
         possible_work_rows = (
             usable if item == "refrigerant"
-            else [n for n in usable if _PART_WORK.search(invoice[n - 1]) and not _DIAGNOSTIC.search(invoice[n - 1])]
+            else [n for n in usable if (_PART_WORK.search(invoice[n - 1]) or _LINE_CHARGE.search(invoice[n - 1]))
+                  and not _DIAGNOSTIC.search(invoice[n - 1])]
         )
         if item == "refrigerant":
             recovery_rows = [n for n in possible_work_rows if _recovery_only(invoice[n - 1])]
@@ -109,6 +114,16 @@ def closeout_packet(job: Job) -> dict:
                 add("reconcile_recovery", item, "Which job note confirms the grade and quantity on the cited recovery service?",
                     recovery_notes or mentioned, recovery_rows)
             # Recovery only is never proof of a material-addition charge.
+
+        # Coverage cues deserve an office decision even if the draft merely
+        # lists the part and quantity without a replacement/install verb.
+        policy_notes = [n for n in mentioned if _WARRANTY_MENTION.search(notes[n - 1])]
+        paid_rows = [n for n in possible_work_rows if not _FREE_LINE.search(invoice[n - 1])]
+        if policy_notes and paid_rows:
+            add("verify_coverage", item,
+                f"Which shop policy or customer authorization supports charging for the cited {item} line?",
+                policy_notes, paid_rows)
+            continue
 
         if item != "refrigerant" and performed and possible_work_rows:
             all_scopes = set().union(*(_scopes(notes[n - 1]) for n in mentioned))
