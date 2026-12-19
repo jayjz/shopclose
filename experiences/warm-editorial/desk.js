@@ -7,7 +7,7 @@ const tickets = [
     summary: "Dispatch fee disputed", issue: "A dispatch fee is listed while the fee dispute remains open.",
     notes: [
       ["Work order", 3, "Dispatch fee listed for the evening call."],
-      ["Desk log", 5, "Customer disputed the dispatch fee. Hold this ticket."]
+      ["Desk log", 5, "Customer disputed the dispatch fee. Hold this ticket.", "hold"]
     ],
     missing: "Resolution of the fee dispute",
     question: "Jules, where is the resolution of the disputed dispatch fee recorded for T-501?"
@@ -22,7 +22,7 @@ const tickets = [
   {
     id: "T-503", name: "Oak Street HVAC", wo: "WO-9941", tech: "Lee W.", state: "Hold",
     summary: "Parts coverage unresolved", issue: "The desk placed a hold while coverage for the replacement motor is checked.",
-    notes: [["Parts note", 2, "Replacement motor listed. Coverage status unknown."], ["Desk log", 6, "Hold pending coverage review."]],
+    notes: [["Parts note", 2, "Replacement motor listed. Coverage status unknown."], ["Desk log", 6, "Hold pending coverage review.", "hold"]],
     missing: "Coverage determination for the motor",
     question: "Lee, where is the coverage determination for the T-503 motor recorded?"
   },
@@ -33,7 +33,7 @@ const tickets = [
       ["Estimate · Rev 1", 1, "Base repair & diagnostics · 1.5 hrs · $420.00"],
       ["Estimate · Rev 2", 1, "Base repair & diagnostics · 1.5 hrs · $420.00"],
       ["Estimate · Rev 2", 2, "Condenser coil flush · 2.0 hrs · $185.00"],
-      ["Desk log", 7, "16:40 — Hold Rev 2. Confirm the added flush before billing."]
+      ["Desk log", 7, "16:40 — Hold Rev 2. Confirm the added flush before billing.", "hold"]
     ],
     revisions: [
       {name: "Rev 1", label: "Superseded", scope: "Base repair & diagnostics", hours: "1.5 hrs", amount: "$420.00", lines: [0]},
@@ -130,16 +130,20 @@ function evidenceRow(symbol, label, title, source) {
   return '<li><span class="row-icon ' + symbol + '">' + icon(symbol) + '</span><div class="row-text"><b>' + title + '</b><small>' + source + '</small></div>' +
     badge(label, ({Hold:"hold", Current:"current-tag", Missing:"missing-tag"})[label] || "muted") + '</li>';
 }
+// Record meaning is distinct from which revision happens to be current.
+function sourceNoteRow(index, title = selected.notes[index][2]) {
+  const holdsBilling = selected.notes[index][3] === "hold";
+  const old = selected.revisions?.[0].lines.includes(index);
+  return evidenceRow(holdsBilling ? "clock" : "file",
+    holdsBilling ? "Hold" : old ? "Superseded" : "Current", title, noteRef(index));
+}
 function evidence() {
   let rows = "";
   if (selected.revisions) {
     rows += evidenceRow("file", "Current", "Coil flush added to scope", noteRef(2));
-    rows += evidenceRow("clock", "Hold", "Later desk hold · 16:40", noteRef(3));
+    rows += sourceNoteRow(3, "Later desk hold · 16:40");
   } else {
-    selected.notes.forEach(([doc, , excerpt], i) => {
-      const isHold = doc === "Desk log" && selected.state === "Hold";
-      rows += evidenceRow(isHold ? "clock" : "file", isHold ? "Hold" : "Current", excerpt, noteRef(i));
-    });
+    selected.notes.forEach((_, i) => { rows += sourceNoteRow(i); });
   }
   if (selected.excluded) rows += evidenceRow("exclude", "Excluded", "Wrong-ticket field note", excludedRef());
   rows += evidenceRow("missing", "Missing", selected.missing, "No matching source on " + selected.id);
@@ -147,10 +151,7 @@ function evidence() {
   return sectionTitle("Evidence review", entryCount + " entries") + '<ul class="evidence">' + rows + '</ul>';
 }
 function sourceNotes() {
-  const excerpts = selected.notes.map(([, , excerpt], i) => {
-    const old = selected.revisions?.[0].lines.includes(i);
-    return evidenceRow("file", old ? "Superseded" : "Current", excerpt, noteRef(i));
-  }).join("");
+  const excerpts = selected.notes.map((_, i) => sourceNoteRow(i)).join("");
   const e = selected.excluded;
   return sectionTitle("Source notes", "Synthetic excerpts") + '<ul class="evidence">' + excerpts +
     (e ? evidenceRow("exclude", "Excluded", e.text, excludedRef()) : "") +

@@ -109,6 +109,13 @@ try {
   await click("#copy");
   assert.match(await evaluate($('#feedback') + ".textContent"), /unavailable/);
   await click("#sources");
+  // Billing disposition is independent of which revision is current.
+  async function badgesByCitation(citation) {
+    return evaluate("Array.from(document.querySelectorAll('#dossier li')).filter(row => row.querySelector('small')?.textContent === " + JSON.stringify(citation) + ").map(row => row.lastElementChild.textContent)");
+  }
+  assert.deepEqual(await badgesByCitation("T-504 / Desk log / L7"), ["Hold"]);
+  assert.deepEqual(await badgesByCitation("T-508 / Field note / L3"), ["Excluded"]);
+  assert.deepEqual(await badgesByCitation("T-504 / Estimate · Rev 2 / L2"), ["Current"]);
   assert.match(await content(), /Superseded/);
   assert.match(await content(), /T-504 \/ Estimate · Rev 2 \/ L2/);
   await click('[data-filter="Review"]');
