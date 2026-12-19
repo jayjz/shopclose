@@ -33,7 +33,11 @@ For the synthetic demo, `POST /review-packet` accepts the same JSON as
 `POST /review`. It leaves that original endpoint unchanged. Paste the
 packet’s `copy_text` into your own review notes, or use the structured
 `questions` list. Each question contains the original note/draft line text
-and its one-based position. Nothing is sent or written back automatically.
+and its one-based position. The packet separates machine-checked materials
+from items it cannot assess. The office gets a separate coverage question
+for unassessed draft lines; that does not imply a billing error. Labor and
+service rows are visibly outside the material check, not approved. Nothing
+is sent or written back automatically.
 
 ```powershell
 $job = @{

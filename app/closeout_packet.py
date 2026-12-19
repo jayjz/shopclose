@@ -14,6 +14,11 @@ _PART_WORK = re.compile(r"\b(?:replac(?:e|ed|ement)|install(?:ed|ation)?|swapped
 _DIAGNOSTIC = re.compile(r"\b(?:diagnostic|test(?:ed|ing)?|inspection|check(?:ed|ing)?)\b", re.I)
 _CORRECTION = re.compile(r"^\s*(?:correction|amendment|retraction|update)\s*:", re.I)
 _SCOPE = re.compile(r"\b(?:unit|system|equipment|rtu|ahu)\s*[-#:]?\s*([a-z]|[a-z]?\d+)(?!\w)", re.I)
+# These are review categories, not inferred proof of payment or completion.
+_SERVICE_ONLY = re.compile(
+    r"^\s*(?:diagnostic(?:\s+(?:fee|labor))?|labor|service call|after[- ]hours dispatch|seasonal tune[- ]up)"
+    r"(?=\s*(?:$|[—–-]))", re.I
+)
 _CAP_CORRECTION = re.compile(r"\bcap\b", re.I)
 _RECOVERY = re.compile(r"\b(?:recover(?:y|ed|ing)?|reclaim(?:ed)?)\b", re.I)
 _ADDITION = re.compile(r"\b(?:recharg(?:e|ed|ing)|add(?:ed|ition)?|top(?:ped)? up|charge)\b", re.I)
@@ -157,6 +162,32 @@ def closeout_packet(job: Job) -> dict:
                 "What refrigerant grade and net pounds should be verified against the cited job and draft lines?",
                 refrigerant_evidence, entry["invoice_line_numbers"])
 
+    # Unassessed material cannot hide behind a no-flags verdict. The reviewer
+    # owns catalog/receipt matching; this is not a question for the technician.
+    unassessed = [
+        n for n, line in enumerate(invoice, 1)
+        if active[n - 1] and line.strip() and not _SERVICE_ONLY.search(line)
+        and not any(_keyword_present(line.lower(), aliases) for aliases in TERMS.values())
+    ]
+    cited = {r["line"] for question in questions for r in question["invoice_items"]}
+    coverage = [
+        {
+            **source(invoice, n),
+            "assessment": (
+                "inactive" if not active[n - 1]
+                else "outside_material_rules" if _SERVICE_ONLY.search(line)
+                else "unassessed" if n in unassessed or not line.strip()
+                else "question_open" if n in cited
+                else "checked_by_limited_rules"
+            ),
+        }
+        for n, line in enumerate(invoice, 1)
+    ]
+    if unassessed:
+        add("review_unassessed_material", "out_of_scope",
+            "Which cited draft lines can the office verify against the job record or shop pricebook?",
+            invoice_lines=unassessed)
+
     message = ["ShopClose review: human signoff required."]
     for entry in questions:
         message.append(entry["question"])
@@ -171,5 +202,6 @@ def closeout_packet(job: Job) -> dict:
         "status": "review_needed" if questions else "no_rule_flags",
         "requires_human_approval": True,
         "questions": questions,
+        "invoice_coverage": coverage,
         "copy_text": "\n".join(message),
     }
