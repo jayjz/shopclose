@@ -1,7 +1,9 @@
 """Source-linked closeout questions for synthetic, human-reviewed jobs."""
 
 import re
+from collections import Counter
 
+from app.closeout_evidence import linked_draft_hint, material_anchor
 from app.gatekeeper import Job, TERMS, _completed_clauses, _keyword_present, review_job
 from app.refrigerant import _explicit_pair
 
@@ -187,6 +189,18 @@ def closeout_packet(job: Job) -> dict:
         if active[n - 1] and line.strip() and not _SERVICE_ONLY.search(line)
         and not any(_keyword_present(line.lower(), aliases) for aliases in TERMS.values())
     ]
+    anchors = {n: material_anchor(invoice[n - 1]) for n in unassessed}
+    anchor_count = Counter(anchors.values())
+    unresolved = []
+    for n in unassessed:
+        anchor = anchors[n]
+        # Shared descriptions cannot establish which draft row the note means.
+        hint = linked_draft_hint(anchor, notes) if anchor_count[anchor] == 1 else None
+        if hint:
+            code, question, note_numbers = hint
+            add(code, "out_of_scope", question.format(line=n), note_numbers, [n])
+        else:
+            unresolved.append(n)
     cited = {r["line"] for question in questions for r in question["invoice_items"]}
     coverage = [
         {
@@ -206,10 +220,10 @@ def closeout_packet(job: Job) -> dict:
         add("separate_compound_lines", "out_of_scope",
             "Can the office separate the cited draft rows into individual charges and adjustments?",
             invoice_lines=sorted(compound))
-    if unassessed:
+    if unresolved:
         add("review_unassessed_material", "out_of_scope",
             "Which cited draft lines can the office verify against the job record or shop pricebook?",
-            invoice_lines=unassessed)
+            invoice_lines=unresolved)
 
     message = ["ShopClose review: human signoff required."]
     for entry in questions:
