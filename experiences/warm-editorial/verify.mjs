@@ -116,6 +116,27 @@ try {
   assert.deepEqual(await badgesByCitation("T-504 / Desk log / L7"), ["Hold"]);
   assert.deepEqual(await badgesByCitation("T-508 / Field note / L3"), ["Excluded"]);
   assert.deepEqual(await badgesByCitation("T-504 / Estimate · Rev 2 / L2"), ["Current"]);
+  // Move the held source into the alternate Workspace slot and old revision.
+  await evaluate(`window.originalMixedFixture = {
+    notes: selected.notes.slice(),
+    oldLines: selected.revisions[0].lines,
+    currentLines: selected.revisions[1].lines
+  };
+  [selected.notes[2], selected.notes[3]] = [selected.notes[3], selected.notes[2]];
+  selected.revisions[0].lines = [0, 2];
+  selected.revisions[1].lines = [1, 3];
+  renderDossier();`);
+  for (const view of ["sources", "workspace"]) {
+    await click("#" + view);
+    assert.deepEqual(await badgesByCitation("T-504 / Desk log / L7"), ["Hold"], view + " must not clear mixed hold");
+    assert.match(await content(), /Superseded revision/, view + " preserves separate freshness");
+    assert.match(await content(), /Hold.*Do not bill/, view + " preserves ticket disposition");
+  }
+  await evaluate(`selected.notes = window.originalMixedFixture.notes;
+    selected.revisions[0].lines = window.originalMixedFixture.oldLines;
+    selected.revisions[1].lines = window.originalMixedFixture.currentLines;
+    delete window.originalMixedFixture; renderDossier();`);
+  await click("#sources");
   assert.match(await content(), /Superseded/);
   assert.match(await content(), /T-504 \/ Estimate · Rev 2 \/ L2/);
   await click('[data-filter="Review"]');

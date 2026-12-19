@@ -126,8 +126,8 @@ function revisions() {
     '<p>' + r.scope + '</p><div class="amount"><strong>' + r.amount + '</strong><span>' + r.hours + '</span></div></section>'
   ).join("") + '</div>';
 }
-function evidenceRow(symbol, label, title, source) {
-  return '<li><span class="row-icon ' + symbol + '">' + icon(symbol) + '</span><div class="row-text"><b>' + title + '</b><small>' + source + '</small></div>' +
+function evidenceRow(symbol, label, title, source, freshness = "") {
+  return '<li><span class="row-icon ' + symbol + '">' + icon(symbol) + '</span><div class="row-text"><b>' + title + '</b><small>' + source + '</small>' + (freshness ? '<small>' + freshness + '</small>' : "") + '</div>' +
     badge(label, ({Hold:"hold", Current:"current-tag", Missing:"missing-tag"})[label] || "muted") + '</li>';
 }
 // Record meaning is distinct from which revision happens to be current.
@@ -135,13 +135,14 @@ function sourceNoteRow(index, title = selected.notes[index][2]) {
   const holdsBilling = selected.notes[index][3] === "hold";
   const old = selected.revisions?.[0].lines.includes(index);
   return evidenceRow(holdsBilling ? "clock" : "file",
-    holdsBilling ? "Hold" : old ? "Superseded" : "Current", title, noteRef(index));
+    holdsBilling ? "Hold" : old ? "Superseded" : "Current", title, noteRef(index),
+    holdsBilling && old ? "Superseded revision" : "");
 }
 function evidence() {
   let rows = "";
   if (selected.revisions) {
-    rows += evidenceRow("file", "Current", "Coil flush added to scope", noteRef(2));
-    rows += sourceNoteRow(3, "Later desk hold · 16:40");
+    rows += sourceNoteRow(2);
+    rows += sourceNoteRow(3);
   } else {
     selected.notes.forEach((_, i) => { rows += sourceNoteRow(i); });
   }
