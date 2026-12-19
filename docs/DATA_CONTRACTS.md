@@ -152,3 +152,7 @@ Preserve initial response compatibility where practical. If a breaking change is
 Do not use identifiable customer records as public fixtures.
 
 Review snapshots containing customer information must not be processed in an externally accessible deployment until authentication, authorization, encryption, retention, and deletion rules are implemented.
+
+### Closeout review candidate
+
+The `POST /review` response keeps `possible_omissions` and adds `quantity_discrepancies` and `needs_verification`. These are review flags, not invoice changes. Numerical comparison requires one explicit, matching R-410A or R-454B decimal-pound entry on each side. The reported invoice line number is one-based. Unclear quantities, multiple entries, mismatched grades, credits and unsupported units require source verification; the rule does not infer weights or combine invoice lines. `no_rule_flags` does not certify an invoice.
