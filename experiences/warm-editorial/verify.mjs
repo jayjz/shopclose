@@ -136,6 +136,24 @@ try {
     selected.revisions[0].lines = window.originalMixedFixture.oldLines;
     selected.revisions[1].lines = window.originalMixedFixture.currentLines;
     delete window.originalMixedFixture; renderDossier();`);
+  // Explicit same-ticket holds outside the standard slots still belong in Workspace.
+  await evaluate('selected.notes.push(["Office amendment", 8, "Void the prior $420.00 authorization pending warranty.", "hold"], ["Desk FYI", 9, "Courtesy callback recorded."]); renderDossier();');
+  assert.deepEqual(await badgesByCitation("T-504 / Office amendment / L8"), ["Hold"]);
+  assert.deepEqual(await badgesByCitation("T-504 / Desk FYI / L9"), []);
+  assert.deepEqual(await badgesByCitation("T-504 / Desk log / L7"), ["Hold"]);
+  assert.deepEqual(await badgesByCitation("T-508 / Field note / L3"), ["Excluded"]);
+  assert.match(await content(), /5 entries/i);
+  await evaluate("window.denyCopy = false");
+  await click("#copy");
+  assert.equal(await evaluate("copies.at(-1)"), await evaluate($(".question p") + ".textContent"));
+  assert.doesNotMatch(await evaluate("copies.at(-1)"), /\$420|warranty/);
+  await evaluate("copies.pop(); window.denyCopy = true");
+  await click("#sources");
+  assert.deepEqual(await badgesByCitation("T-504 / Office amendment / L8"), ["Hold"]);
+  assert.deepEqual(await badgesByCitation("T-504 / Desk FYI / L9"), ["Current"]);
+  assert.deepEqual(await badgesByCitation("T-504 / Estimate · Rev 1 / L1"), ["Superseded"]);
+  await evaluate("selected.notes.splice(-2); renderDossier();");
+
   await click("#sources");
   assert.match(await content(), /Superseded/);
   assert.match(await content(), /T-504 \/ Estimate · Rev 2 \/ L2/);

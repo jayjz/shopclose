@@ -139,16 +139,13 @@ function sourceNoteRow(index, title = selected.notes[index][2]) {
     holdsBilling && old ? "Superseded revision" : "");
 }
 function evidence() {
-  let rows = "";
-  if (selected.revisions) {
-    rows += sourceNoteRow(2);
-    rows += sourceNoteRow(3);
-  } else {
-    selected.notes.forEach((_, i) => { rows += sourceNoteRow(i); });
-  }
+  // Keep the selected revision evidence and surface every explicit billing hold.
+  const indices = selected.notes.flatMap((note, i) =>
+    !selected.revisions || i === 2 || i === 3 || note[3] === "hold" ? [i] : []);
+  let rows = indices.map(i => sourceNoteRow(i)).join("");
   if (selected.excluded) rows += evidenceRow("exclude", "Excluded", "Wrong-ticket field note", excludedRef());
   rows += evidenceRow("missing", "Missing", selected.missing, "No matching source on " + selected.id);
-  const entryCount = (selected.revisions ? 2 : selected.notes.length) + Number(Boolean(selected.excluded)) + 1;
+  const entryCount = indices.length + Number(Boolean(selected.excluded)) + 1;
   return sectionTitle("Evidence review", entryCount + " entries") + '<ul class="evidence">' + rows + '</ul>';
 }
 function sourceNotes() {
