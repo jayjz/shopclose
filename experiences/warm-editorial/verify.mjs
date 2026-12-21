@@ -109,6 +109,52 @@ try {
   await click("#copy");
   assert.match(await evaluate($('#feedback') + ".textContent"), /unavailable/);
   await click("#sources");
+  // Billing disposition is independent of which revision is current.
+  async function badgesByCitation(citation) {
+    return evaluate("Array.from(document.querySelectorAll('#dossier li')).filter(row => row.querySelector('small')?.textContent === " + JSON.stringify(citation) + ").map(row => row.lastElementChild.textContent)");
+  }
+  assert.deepEqual(await badgesByCitation("T-504 / Desk log / L7"), ["Hold"]);
+  assert.deepEqual(await badgesByCitation("T-508 / Field note / L3"), ["Excluded"]);
+  assert.deepEqual(await badgesByCitation("T-504 / Estimate · Rev 2 / L2"), ["Current"]);
+  // Move the held source into the alternate Workspace slot and old revision.
+  await evaluate(`window.originalMixedFixture = {
+    notes: selected.notes.slice(),
+    oldLines: selected.revisions[0].lines,
+    currentLines: selected.revisions[1].lines
+  };
+  [selected.notes[2], selected.notes[3]] = [selected.notes[3], selected.notes[2]];
+  selected.revisions[0].lines = [0, 2];
+  selected.revisions[1].lines = [1, 3];
+  renderDossier();`);
+  for (const view of ["sources", "workspace"]) {
+    await click("#" + view);
+    assert.deepEqual(await badgesByCitation("T-504 / Desk log / L7"), ["Hold"], view + " must not clear mixed hold");
+    assert.match(await content(), /Superseded revision/, view + " preserves separate freshness");
+    assert.match(await content(), /Hold.*Do not bill/, view + " preserves ticket disposition");
+  }
+  await evaluate(`selected.notes = window.originalMixedFixture.notes;
+    selected.revisions[0].lines = window.originalMixedFixture.oldLines;
+    selected.revisions[1].lines = window.originalMixedFixture.currentLines;
+    delete window.originalMixedFixture; renderDossier();`);
+  // Explicit same-ticket holds outside the standard slots still belong in Workspace.
+  await evaluate('selected.notes.push(["Office amendment", 8, "Void the prior $420.00 authorization pending warranty.", "hold"], ["Desk FYI", 9, "Courtesy callback recorded."]); renderDossier();');
+  assert.deepEqual(await badgesByCitation("T-504 / Office amendment / L8"), ["Hold"]);
+  assert.deepEqual(await badgesByCitation("T-504 / Desk FYI / L9"), []);
+  assert.deepEqual(await badgesByCitation("T-504 / Desk log / L7"), ["Hold"]);
+  assert.deepEqual(await badgesByCitation("T-508 / Field note / L3"), ["Excluded"]);
+  assert.match(await content(), /5 entries/i);
+  await evaluate("window.denyCopy = false");
+  await click("#copy");
+  assert.equal(await evaluate("copies.at(-1)"), await evaluate($(".question p") + ".textContent"));
+  assert.doesNotMatch(await evaluate("copies.at(-1)"), /\$420|warranty/);
+  await evaluate("copies.pop(); window.denyCopy = true");
+  await click("#sources");
+  assert.deepEqual(await badgesByCitation("T-504 / Office amendment / L8"), ["Hold"]);
+  assert.deepEqual(await badgesByCitation("T-504 / Desk FYI / L9"), ["Current"]);
+  assert.deepEqual(await badgesByCitation("T-504 / Estimate · Rev 1 / L1"), ["Superseded"]);
+  await evaluate("selected.notes.splice(-2); renderDossier();");
+
+  await click("#sources");
   assert.match(await content(), /Superseded/);
   assert.match(await content(), /T-504 \/ Estimate · Rev 2 \/ L2/);
   await click('[data-filter="Review"]');
