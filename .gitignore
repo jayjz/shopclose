@@ -39,6 +39,7 @@ data/private/
 data/customer/
 data/exports/
 artifacts/private/
+.artifacts/
 logs/
 
 # Temporary files

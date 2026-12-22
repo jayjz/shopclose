@@ -1,0 +1,175 @@
+<!--
+  TL;DR: ShopClose HVAC Closeout Ledger — zero-framework static UI.
+  3-zone desktop split-pane ledger (>=1024px) + stacked mobile ticket sheet (<1024px),
+  optimistic triage with 5s Undo, keyboard shortcuts, and live POST /review drawer.
+-->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ShopClose — HVAC Closeout Ledger</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Zone 1: 44px Desktop Masthead / Mobile Header -->
+    <header class="masthead">
+      <div class="masthead-brand">
+        <h1 class="wordmark">ShopClose</h1>
+        <span class="wordmark-sub desktop-only">HVAC Closeout Ledger</span>
+        <span class="wordmark-sub mobile-only">Synthetic Demo &middot; Zero Write-Back</span>
+      </div>
+
+      <nav class="tab-bar desktop-tabs" role="tablist" aria-label="Closeout queues">
+        <button type="button" class="tab-btn" role="tab" data-tab="queue" aria-selected="true">
+          Queue (<span data-count="queue">4</span>)
+        </button>
+        <button type="button" class="tab-btn" role="tab" data-tab="flagged" aria-selected="false">
+          Flagged (<span data-count="flagged">2</span>)
+        </button>
+        <button type="button" class="tab-btn" role="tab" data-tab="approved" aria-selected="false">
+          Approved (<span data-count="approved">1</span>)
+        </button>
+      </nav>
+
+      <div class="masthead-links">
+        <a href="/docs" class="nav-link api-docs-link">API /docs</a>
+        <a href="https://jaysystems.dev" target="_blank" rel="noopener noreferrer" class="nav-link desktop-only">jaysystems.dev</a>
+      </div>
+    </header>
+
+    <!-- Mobile Tab Bar (< 1024px) -->
+    <div class="mobile-tab-strip">
+      <nav class="tab-bar mobile-tabs" role="tablist" aria-label="Closeout queues">
+        <button type="button" class="tab-btn" role="tab" data-tab="queue" aria-selected="true">
+          Queue (<span data-count="queue">4</span>)
+        </button>
+        <button type="button" class="tab-btn" role="tab" data-tab="flagged" aria-selected="false">
+          Flagged (<span data-count="flagged">2</span>)
+        </button>
+        <button type="button" class="tab-btn" role="tab" data-tab="approved" aria-selected="false">
+          Approved (<span data-count="approved">1</span>)
+        </button>
+      </nav>
+      <div class="mobile-pager" aria-label="Ticket navigation">
+        <button type="button" id="mobile-prev" class="pager-btn" aria-label="Previous work order">&lsaquo;</button>
+        <span id="mobile-pager-label" class="pager-label">1/4</span>
+        <button type="button" id="mobile-next" class="pager-btn" aria-label="Next work order">&rsaquo;</button>
+      </div>
+    </div>
+
+    <!-- Zone 2: Main Split-Pane Workspace (Desktop) / Stacked Sheet (Mobile) -->
+    <main class="workspace">
+      <!-- Left Dispatch Queue (~30% Desktop) -->
+      <aside class="dispatch-pane" aria-label="Dispatch queue">
+        <div class="queue-header">
+          <span id="queue-heading">DISPATCH QUEUE &mdash; 4 PENDING REVIEW</span>
+        </div>
+        <div id="ticket-list" class="ticket-list" role="listbox" aria-label="Pending work orders"></div>
+      </aside>
+
+      <!-- Right Reconciliation Sheet (~70% Desktop, Single Column Mobile) -->
+      <section class="sheet-pane" aria-label="Work order reconciliation">
+        <article id="sheet-card" class="sheet-card">
+          <div id="sheet-content" class="sheet-content"></div>
+        </article>
+      </section>
+    </main>
+
+    <!-- Zone 3: Sticky Bottom Action Bar -->
+    <footer class="action-bar" aria-label="Closeout actions">
+      <div class="action-status desktop-only">
+        <span id="audit-status-text">Audit status: Hold for office sign-off &middot; Auto write-back disabled</span>
+      </div>
+
+      <div class="action-buttons">
+        <button type="button" id="btn-flag" class="btn btn-outline">
+          <svg class="btn-icon mobile-only-inline" width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M3 2v12M3 3h8.5l-1.8 3.2L11.5 9.5H3" stroke="currentColor" stroke-width="1.35" stroke-linecap="square" stroke-linejoin="miter"/>
+          </svg>
+          <span class="desktop-only-inline">Flag exception</span>
+          <span class="mobile-only-inline">Flag Exception</span>
+        </button>
+
+        <button type="button" id="btn-json" class="btn btn-ghost desktop-only-inline">
+          Edit JSON / Test POST /review
+        </button>
+
+        <button type="button" id="btn-approve" class="btn btn-primary">
+          <svg class="btn-icon mobile-only-inline" width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M2.5 8.5L6.2 12L13.5 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" stroke-linejoin="miter"/>
+          </svg>
+          <span class="desktop-only-inline">Approve closeout</span>
+          <span class="mobile-only-inline">Approve Closeout</span>
+        </button>
+      </div>
+
+      <div class="mobile-shortcut-hint mobile-only" aria-hidden="true">
+        Esc: Back &middot; J/K: Navigate &middot; A: Approve &middot; F: Flag
+      </div>
+    </footer>
+  </div>
+
+  <!-- Undo Toast (bottom-left, 5s restore window) -->
+  <div id="undo-toast" class="undo-toast" role="status" aria-live="polite" hidden>
+    <span id="undo-toast-text" class="undo-toast-text"></span>
+    <button type="button" id="undo-toast-btn" class="undo-toast-btn">Undo</button>
+    <span class="undo-toast-bar" id="undo-toast-bar" aria-hidden="true"></span>
+  </div>
+
+  <!-- Live POST /review JSON Slide-Over Drawer -->
+  <div id="drawer-backdrop" class="drawer-backdrop" hidden></div>
+  <aside
+    id="json-drawer"
+    class="json-drawer"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="drawer-title"
+    hidden
+  >
+    <div class="drawer-header">
+      <div>
+        <h2 id="drawer-title" class="drawer-title">Live Review Payload</h2>
+        <p class="drawer-subtitle">POST /review &middot; FastAPI deterministic rule engine</p>
+      </div>
+      <button type="button" id="drawer-close" class="drawer-close" aria-label="Close JSON drawer">
+        Esc &times;
+      </button>
+    </div>
+
+    <div class="drawer-body">
+      <div class="drawer-field">
+        <div class="drawer-label-row">
+          <label for="json-payload-input" class="drawer-label">JOB PAYLOAD (JSON)</label>
+          <button type="button" id="drawer-reset" class="btn-link">Reset to selected ticket</button>
+        </div>
+        <textarea
+          id="json-payload-input"
+          class="json-textarea"
+          rows="11"
+          spellcheck="false"
+        ></textarea>
+        <p id="drawer-error" class="drawer-error" role="alert" hidden></p>
+      </div>
+
+      <div class="drawer-actions">
+        <button type="button" id="drawer-submit" class="btn btn-primary drawer-submit">
+          Send POST /review
+        </button>
+        <span id="drawer-meta" class="drawer-meta">Awaiting live check</span>
+      </div>
+
+      <div class="drawer-response-block">
+        <div class="drawer-label-row">
+          <span class="drawer-label">FASTAPI RESPONSE</span>
+          <span id="drawer-status-code" class="drawer-status-code">&mdash;</span>
+        </div>
+        <pre id="drawer-response-output" class="json-output">Submit payload to inspect live /review output.</pre>
+      </div>
+    </div>
+  </aside>
+
+  <script src="/static/app.js" defer></script>
+</body>
+</html>
