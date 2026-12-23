@@ -1,7 +1,7 @@
-﻿"""
+"""
 TL;DR: FastAPI entrypoint for ShopClose HVAC Invoice Gatekeeper.
 Serves the static closeout ledger UI at GET/HEAD / and /static,
-while preserving GET /health, POST /review, and Swagger /docs.
+while preserving GET /health, POST /review, POST /review-packet, and Swagger /docs.
 """
 
 from pathlib import Path
@@ -10,6 +10,7 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
+from app.closeout_packet import closeout_packet
 from app.gatekeeper import Job, review_job
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -26,6 +27,11 @@ def health():
 @app.post("/review")
 def review(job: Job):
     return review_job(job)
+
+
+@app.post("/review-packet")
+def review_packet(job: Job):
+    return closeout_packet(job)
 
 
 # Serve the zero-framework ShopClose triage UI at root for both GET and HEAD probes.
