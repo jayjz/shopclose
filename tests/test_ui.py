@@ -38,3 +38,39 @@ def test_docs_and_health_preserved():
     docs_res = client.get("/docs")
     assert docs_res.status_code == 200
     assert "Swagger UI" in docs_res.text
+
+
+def test_operate_mode_workbench_contracts():
+    html = client.get("/").text
+    css = client.get("/static/styles.css").text
+    js = client.get("/static/app.js").text
+
+    # Operate-mode OKLCH tokens, tabular numerals, and reduced-motion support
+    for token in (
+        "--surface-canvas",
+        "--surface-rail",
+        "--surface-raised",
+        "--surface-active",
+        "tabular-nums",
+        "prefers-reduced-motion",
+    ):
+        assert token in css
+
+    # Header KPI + dual-path decision bar + Dev JSON tucked out of dispatcher footer
+    assert 'id="kpi-recovered-value"' in html
+    assert 'id="btn-dev-json"' in html
+    assert 'id="btn-approve-primary"' in html
+    assert 'id="btn-approve-asis"' in html
+    assert 'id="btn-flag-tech"' in html
+    assert 'id="btn-manual-override"' in html
+
+    footer_start = html.index('class="decision-bar"')
+    footer_end = html.index("</footer>", footer_start)
+    footer_html = html[footer_start:footer_end]
+    assert "Edit JSON" not in footer_html
+    assert "POST /review" not in footer_html
+
+    # Waived variance and staging logic wired in app.js
+    assert "Variance Waived / Signed Off" in js
+    assert "Add to Invoice" in js
+    assert '"/review"' in js

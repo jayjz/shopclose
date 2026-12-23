@@ -1,7 +1,8 @@
 <!--
-  TL;DR: ShopClose HVAC Closeout Ledger — zero-framework static UI.
-  3-zone desktop split-pane ledger (>=1024px) + stacked mobile ticket sheet (<1024px),
-  optimistic triage with 5s Undo, keyboard shortcuts, and live POST /review drawer.
+  TL;DR: ShopClose HVAC Closeout Ledger — Operate-mode split-pane workbench.
+  Cool-slate 52px masthead with live Revenue Recovered KPI, left master queue,
+  right evidence & variance recovery pane, dual-path sticky sign-off bar,
+  Manual Override dialog, and slide-over Developer Inspector (POST /review).
 -->
 <!DOCTYPE html>
 <html lang="en">
@@ -9,106 +10,197 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>ShopClose — HVAC Closeout Ledger</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%231e293b'/%3E%3Cpath d='M12 4L5 8v8l7 4 7-4V8l-7-4z' fill='none' stroke='%23ffffff' stroke-width='1.8' stroke-linejoin='round'/%3E%3Cpath d='M9 12l2 2 4-4' fill='none' stroke='%23ffffff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="/static/styles.css">
 </head>
 <body>
   <div class="app-shell">
-    <!-- Zone 1: 44px Desktop Masthead / Mobile Header -->
+    <!-- Zone 1: 52px Operate-Mode Top Header -->
     <header class="masthead">
       <div class="masthead-brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2L3 7v10l9 5 9-5V7l-9-5z"/>
+            <path d="M9 12l2 2 4-4"/>
+          </svg>
+        </span>
         <h1 class="wordmark">ShopClose</h1>
-        <span class="wordmark-sub desktop-only">HVAC Closeout Ledger</span>
-        <span class="wordmark-sub mobile-only">Synthetic Demo &middot; Zero Write-Back</span>
+        <span class="brand-pill">HVAC Closeout Ledger</span>
       </div>
 
-      <nav class="tab-bar desktop-tabs" role="tablist" aria-label="Closeout queues">
-        <button type="button" class="tab-btn" role="tab" data-tab="queue" aria-selected="true">
-          Queue (<span data-count="queue">4</span>)
-        </button>
-        <button type="button" class="tab-btn" role="tab" data-tab="flagged" aria-selected="false">
-          Flagged (<span data-count="flagged">2</span>)
-        </button>
-        <button type="button" class="tab-btn" role="tab" data-tab="approved" aria-selected="false">
-          Approved (<span data-count="approved">1</span>)
-        </button>
-      </nav>
+      <div class="masthead-center">
+        <nav class="pill-tabs desktop-tabs" role="tablist" aria-label="Closeout queues">
+          <button type="button" class="pill-tab" role="tab" data-tab="queue" aria-selected="true">
+            <span>Queue</span>
+            <span class="tab-count" data-count="queue">4</span>
+          </button>
+          <button type="button" class="pill-tab" role="tab" data-tab="flagged" aria-selected="false">
+            <span>Flagged</span>
+            <span class="tab-count" data-count="flagged">2</span>
+          </button>
+          <button type="button" class="pill-tab" role="tab" data-tab="approved" aria-selected="false">
+            <span>Approved</span>
+            <span class="tab-count" data-count="approved">2</span>
+          </button>
+        </nav>
 
-      <div class="masthead-links">
-        <a href="/docs" class="nav-link api-docs-link">API /docs</a>
-        <a href="https://jaysystems.dev" target="_blank" rel="noopener noreferrer" class="nav-link desktop-only">jaysystems.dev</a>
+        <div id="kpi-recovered-pill" class="kpi-pill" aria-live="polite" title="Total recovered omissions from approved closeouts">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/>
+            <polyline points="16 7 22 7 22 13"/>
+          </svg>
+          <span class="kpi-label">Revenue Recovered:</span>
+          <strong id="kpi-recovered-value" class="kpi-value">+$220.00</strong>
+        </div>
+      </div>
+
+      <div class="masthead-tools">
+        <label class="search-wrap" for="header-search">
+          <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"/>
+            <path d="m21 21-4.3-4.3"/>
+          </svg>
+          <input
+            type="search"
+            id="header-search"
+            class="header-search"
+            placeholder="Search tickets..."
+            autocomplete="off"
+            aria-label="Search tickets by ID, customer, technician, or note"
+          >
+          <kbd class="kbd-hint" aria-hidden="true">⌘K</kbd>
+        </label>
+
+        <a href="/docs" class="header-link">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/>
+            <polyline points="14 2 14 8 20 8"/>
+          </svg>
+          <span>API / Docs</span>
+        </a>
+
+        <button type="button" id="btn-dev-json" class="header-tool-btn" aria-haspopup="dialog" aria-controls="json-drawer">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="16 18 22 12 16 6"/>
+            <polyline points="8 6 2 12 8 18"/>
+          </svg>
+          <span>Dev JSON</span>
+        </button>
+
+        <a href="https://jaysystems.dev" target="_blank" rel="noopener noreferrer" class="header-link external-link">
+          <span>jaysystems.dev</span>
+        </a>
       </div>
     </header>
 
-    <!-- Mobile Tab Bar (< 1024px) -->
+    <!-- Compact Sub-Header Bar for Narrow Viewports (< 900px) -->
     <div class="mobile-tab-strip">
-      <nav class="tab-bar mobile-tabs" role="tablist" aria-label="Closeout queues">
-        <button type="button" class="tab-btn" role="tab" data-tab="queue" aria-selected="true">
-          Queue (<span data-count="queue">4</span>)
+      <nav class="pill-tabs mobile-tabs" role="tablist" aria-label="Closeout queues">
+        <button type="button" class="pill-tab" role="tab" data-tab="queue" aria-selected="true">
+          <span>Queue</span>
+          <span class="tab-count" data-count="queue">4</span>
         </button>
-        <button type="button" class="tab-btn" role="tab" data-tab="flagged" aria-selected="false">
-          Flagged (<span data-count="flagged">2</span>)
+        <button type="button" class="pill-tab" role="tab" data-tab="flagged" aria-selected="false">
+          <span>Flagged</span>
+          <span class="tab-count" data-count="flagged">2</span>
         </button>
-        <button type="button" class="tab-btn" role="tab" data-tab="approved" aria-selected="false">
-          Approved (<span data-count="approved">1</span>)
+        <button type="button" class="pill-tab" role="tab" data-tab="approved" aria-selected="false">
+          <span>Approved</span>
+          <span class="tab-count" data-count="approved">2</span>
         </button>
       </nav>
       <div class="mobile-pager" aria-label="Ticket navigation">
-        <button type="button" id="mobile-prev" class="pager-btn" aria-label="Previous work order">&lsaquo;</button>
+        <button type="button" id="mobile-prev" class="pager-btn" aria-label="Previous work order">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="15 18 9 12 15 6"/>
+          </svg>
+        </button>
         <span id="mobile-pager-label" class="pager-label">1/4</span>
-        <button type="button" id="mobile-next" class="pager-btn" aria-label="Next work order">&rsaquo;</button>
+        <button type="button" id="mobile-next" class="pager-btn" aria-label="Next work order">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="9 18 15 12 9 6"/>
+          </svg>
+        </button>
       </div>
     </div>
 
-    <!-- Zone 2: Main Split-Pane Workspace (Desktop) / Stacked Sheet (Mobile) -->
+    <!-- Zone 2: Main Split-Pane Operate Workbench -->
     <main class="workspace">
-      <!-- Left Dispatch Queue (~30% Desktop) -->
+      <!-- Left Master Queue Rail (340-360px) -->
       <aside class="dispatch-pane" aria-label="Dispatch queue">
-        <div class="queue-header">
-          <span id="queue-heading">DISPATCH QUEUE &mdash; 4 PENDING REVIEW</span>
+        <div class="queue-controls">
+          <div class="queue-header-row">
+            <span id="queue-heading" class="queue-heading">DISPATCH QUEUE &mdash; 4 PENDING REVIEW</span>
+            <span class="queue-demo-tag">Synthetic</span>
+          </div>
+
+          <div class="queue-filter-row">
+            <div class="queue-search-wrap">
+              <svg class="search-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="8"/>
+                <path d="m21 21-4.3-4.3"/>
+              </svg>
+              <input
+                type="search"
+                id="queue-search"
+                class="queue-search"
+                placeholder="Filter queue..."
+                autocomplete="off"
+                aria-label="Filter dispatch queue"
+              >
+            </div>
+            <div class="filter-chips" role="group" aria-label="Filter by status">
+              <button type="button" class="filter-chip is-active" data-filter="all" aria-pressed="true">All</button>
+              <button type="button" class="filter-chip" data-filter="risk" aria-pressed="false">Risk</button>
+              <button type="button" class="filter-chip" data-filter="ready" aria-pressed="false">Ready</button>
+            </div>
+          </div>
         </div>
-        <div id="ticket-list" class="ticket-list" role="listbox" aria-label="Pending work orders"></div>
+
+        <div id="ticket-list" class="ticket-list" role="listbox" aria-label="Work orders"></div>
       </aside>
 
-      <!-- Right Reconciliation Sheet (~70% Desktop, Single Column Mobile) -->
-      <section class="sheet-pane" aria-label="Work order reconciliation">
-        <article id="sheet-card" class="sheet-card">
-          <div id="sheet-content" class="sheet-content"></div>
-        </article>
+      <!-- Right Detail & Evidence Pane + Sticky Sign-Off Footer -->
+      <section class="detail-column" aria-label="Work order reconciliation">
+        <div class="detail-scroll">
+          <article id="sheet-content" class="sheet-content"></article>
+        </div>
+
+        <!-- Sticky Footer Decision Bar (Zero Dev Jargon) -->
+        <footer class="decision-bar" aria-label="Closeout sign-off actions">
+          <div class="decision-left">
+            <button type="button" id="btn-approve-primary" class="btn btn-cobalt">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
+                <polyline points="22 4 12 14.01 9 11.01"/>
+              </svg>
+              <span id="btn-approve-primary-label">Approve with Correction ($427.50)</span>
+            </button>
+
+            <button type="button" id="btn-approve-asis" class="btn btn-outline">
+              <span id="btn-approve-asis-label">Approve As-Is ($240.00)</span>
+            </button>
+          </div>
+
+          <div class="decision-right">
+            <button type="button" id="btn-flag-tech" class="btn btn-amber-soft">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/>
+                <line x1="4" y1="22" x2="4" y2="15"/>
+              </svg>
+              <span>Flag Tech for Review</span>
+            </button>
+
+            <button type="button" id="btn-manual-override" class="btn btn-outline-muted">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+              </svg>
+              <span>Manual Override</span>
+            </button>
+          </div>
+        </footer>
       </section>
     </main>
-
-    <!-- Zone 3: Sticky Bottom Action Bar -->
-    <footer class="action-bar" aria-label="Closeout actions">
-      <div class="action-status desktop-only">
-        <span id="audit-status-text">Audit status: Hold for office sign-off &middot; Auto write-back disabled</span>
-      </div>
-
-      <div class="action-buttons">
-        <button type="button" id="btn-flag" class="btn btn-outline">
-          <svg class="btn-icon mobile-only-inline" width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-            <path d="M3 2v12M3 3h8.5l-1.8 3.2L11.5 9.5H3" stroke="currentColor" stroke-width="1.35" stroke-linecap="square" stroke-linejoin="miter"/>
-          </svg>
-          <span class="desktop-only-inline">Flag exception</span>
-          <span class="mobile-only-inline">Flag Exception</span>
-        </button>
-
-        <button type="button" id="btn-json" class="btn btn-ghost desktop-only-inline">
-          Edit JSON / Test POST /review
-        </button>
-
-        <button type="button" id="btn-approve" class="btn btn-primary">
-          <svg class="btn-icon mobile-only-inline" width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-            <path d="M2.5 8.5L6.2 12L13.5 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" stroke-linejoin="miter"/>
-          </svg>
-          <span class="desktop-only-inline">Approve closeout</span>
-          <span class="mobile-only-inline">Approve Closeout</span>
-        </button>
-      </div>
-
-      <div class="mobile-shortcut-hint mobile-only" aria-hidden="true">
-        Esc: Back &middot; J/K: Navigate &middot; A: Approve &middot; F: Flag
-      </div>
-    </footer>
   </div>
 
   <!-- Undo Toast (bottom-left, 5s restore window) -->
@@ -118,7 +210,45 @@
     <span class="undo-toast-bar" id="undo-toast-bar" aria-hidden="true"></span>
   </div>
 
-  <!-- Live POST /review JSON Slide-Over Drawer -->
+  <!-- Manual Override Modal -->
+  <div id="override-backdrop" class="modal-backdrop" hidden></div>
+  <div
+    id="override-modal"
+    class="override-modal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="override-title"
+    hidden
+  >
+    <div class="modal-header">
+      <div>
+        <h2 id="override-title" class="modal-title">Record Manual Override</h2>
+        <p id="override-subtitle" class="modal-subtitle">Document office sign-off rationale. Auto write-back remains disabled.</p>
+      </div>
+      <button type="button" id="override-close" class="icon-close-btn" aria-label="Close manual override dialog">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="18" y1="6" x2="6" y2="18"/>
+          <line x1="6" y1="6" x2="18" y2="18"/>
+        </svg>
+      </button>
+    </div>
+    <form id="override-form" class="modal-body">
+      <label for="override-reason" class="field-label">OFFICE REVIEWER NOTE</label>
+      <textarea
+        id="override-reason"
+        class="modal-textarea"
+        rows="3"
+        placeholder="e.g., Covered under annual commercial maintenance agreement; approved as-is."
+        required
+      ></textarea>
+      <div class="modal-actions">
+        <button type="button" id="override-cancel" class="btn btn-outline">Cancel</button>
+        <button type="submit" class="btn btn-cobalt">Record Override &amp; Sign Off</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Developer Inspector Slide-Over Drawer (Live POST /review & POST /review-packet) -->
   <div id="drawer-backdrop" class="drawer-backdrop" hidden></div>
   <aside
     id="json-drawer"
@@ -130,18 +260,30 @@
   >
     <div class="drawer-header">
       <div>
-        <h2 id="drawer-title" class="drawer-title">Live Review Payload</h2>
-        <p class="drawer-subtitle">POST /review &middot; FastAPI deterministic rule engine</p>
+        <h2 id="drawer-title" class="drawer-title">Developer Inspector</h2>
+        <p class="drawer-subtitle">Live FastAPI deterministic rule check &middot; zero write-back</p>
       </div>
-      <button type="button" id="drawer-close" class="drawer-close" aria-label="Close JSON drawer">
-        Esc &times;
+      <button type="button" id="drawer-close" class="drawer-close" aria-label="Close Developer Inspector">
+        <span>Esc</span>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="18" y1="6" x2="6" y2="18"/>
+          <line x1="6" y1="6" x2="18" y2="18"/>
+        </svg>
       </button>
     </div>
 
     <div class="drawer-body">
+      <div class="drawer-endpoint-row">
+        <span class="field-label">ENDPOINT</span>
+        <div class="endpoint-toggle" role="group" aria-label="API endpoint">
+          <button type="button" class="endpoint-btn is-active" data-endpoint="/review" aria-pressed="true">POST /review</button>
+          <button type="button" class="endpoint-btn" data-endpoint="/review-packet" aria-pressed="false">POST /review-packet</button>
+        </div>
+      </div>
+
       <div class="drawer-field">
         <div class="drawer-label-row">
-          <label for="json-payload-input" class="drawer-label">JOB PAYLOAD (JSON)</label>
+          <label for="json-payload-input" class="field-label">JOB PAYLOAD (JSON)</label>
           <button type="button" id="drawer-reset" class="btn-link">Reset to selected ticket</button>
         </div>
         <textarea
@@ -154,15 +296,18 @@
       </div>
 
       <div class="drawer-actions">
-        <button type="button" id="drawer-submit" class="btn btn-primary drawer-submit">
-          Send POST /review
+        <button type="button" id="drawer-submit" class="btn btn-cobalt drawer-submit">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="5 3 19 12 5 21 5 3"/>
+          </svg>
+          <span id="drawer-submit-label">Send POST /review</span>
         </button>
         <span id="drawer-meta" class="drawer-meta">Awaiting live check</span>
       </div>
 
       <div class="drawer-response-block">
         <div class="drawer-label-row">
-          <span class="drawer-label">FASTAPI RESPONSE</span>
+          <span class="field-label">FASTAPI RESPONSE</span>
           <span id="drawer-status-code" class="drawer-status-code">&mdash;</span>
         </div>
         <pre id="drawer-response-output" class="json-output">Submit payload to inspect live /review output.</pre>
